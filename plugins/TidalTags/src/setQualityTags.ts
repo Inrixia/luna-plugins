@@ -22,7 +22,6 @@ export const setQualityTags = (trackRow: Element, mediaItem: MediaItem) => {
 
 export const createQualityTags = (qualityTags: Quality[], bestQuality: Quality): HTMLSpanElement | undefined => {
 	if (qualityTags.length === 0) return;
-	if (qualityTags.length === 1 && qualityTags[0] === Quality.High && bestQuality === Quality.High) return;
 	const span = document.createElement("span");
 
 	span.className = "quality-tag-container";
@@ -44,6 +43,9 @@ export const createQualityTags = (qualityTags: Quality[], bestQuality: Quality):
 		tagElement.style.color = quality.color;
 		span.appendChild(tagElement);
 	}
+
+	// Nothing to show, e.g. only High tags
+	if (!span.hasChildNodes()) return;
 
 	return span;
 };
