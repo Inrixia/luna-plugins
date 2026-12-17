@@ -2,7 +2,7 @@ import { NowPlaying } from "./types/NowPlaying";
 import { Scrobble } from "./types/Scrobble";
 
 import type { AnyRecord } from "@inrixia/helpers";
-import { findModuleProperty, ftch } from "@luna/core";
+import { findModuleProperty } from "@luna/core";
 import { clipboardWriteText } from "@luna/lib.native";
 import { storage } from "./Settings";
 import { hash } from "./hash.native";
@@ -67,14 +67,15 @@ export class LastFM {
 	}
 
 	private static async sendRequest<T>(method: string, params?: AnyRecord) {
-		params ??= {};
+		params = Object.fromEntries(Object.entries(params ?? {}).filter(([, value]) => value !== undefined));
 		if (!method.startsWith("auth")) params.sk = this.session.key;
 		params.method = method;
 		params.api_key = this.apiKey!;
 		params.format = "json";
 		params.api_sig = await LastFM.apiSignature(params);
 
-		const data = await ftch.json<ResponseType<T>>(`https://ws.audioscrobbler.com/2.0/`, {
+		// Not ftch.json, it rejects on non 2xx before reading the body and Last.fm explains its errors in the body
+		const res = await fetch(`https://ws.audioscrobbler.com/2.0/`, {
 			headers: {
 				"Content-type": "application/x-www-form-urlencoded",
 				"Accept-Charset": "utf-8",
@@ -82,8 +83,15 @@ export class LastFM {
 			method: "POST",
 			body: new URLSearchParams(params).toString(),
 		});
+		const data = await res.json().then(
+			(json: ResponseType<T>) => json,
+			(err) => {
+				if (res.ok) throw err;
+			},
+		);
 
-		if (data.message) throw new Error(data.message);
+		if (data?.message) throw new Error(data.message);
+		if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
 
 		return <T>data;
 	}
