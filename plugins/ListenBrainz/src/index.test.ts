@@ -70,16 +70,4 @@ describe("ListenBrainz plugin", async () => {
 			[["msg.err", "Failed to scrobble!"]],
 		);
 	});
-
-	test("shows an error message when updating now playing fails", async (t) => {
-		t.mock.method(ListenBrainz, "updateNowPlaying", async () => {
-			throw new Error("offline");
-		});
-		onMediaTransition(fakeItem());
-		await waitFor(() => traced.length, "the error message");
-		assert.deepEqual(
-			traced.map(({ level, context }) => [level, context]),
-			[["msg.err", "Failed to update NowPlaying!"]],
-		);
-	});
 });

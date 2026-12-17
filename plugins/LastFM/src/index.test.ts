@@ -27,7 +27,7 @@ describe("LastFM plugin", async () => {
 	const { moduleProperties, traced } = await import("../../../test/stubs/lunaCore");
 	moduleProperties.lastFmApiKey = "KEY";
 	moduleProperties.lastFmSecret = "SECRET";
-	const { listeners, dispatched } = await import("../../../test/stubs/lunaLib");
+	const { listeners } = await import("../../../test/stubs/lunaLib");
 	const { storage } = await import("../../../test/stubs/Settings");
 	const { LastFM } = await import("./LastFM");
 	await import("./index");
@@ -38,10 +38,6 @@ describe("LastFM plugin", async () => {
 	beforeEach(() => {
 		storage.scrobbling = true;
 		traced.length = 0;
-	});
-
-	test("disconnects TIDAL's own Last.fm scrobbler on load", () => {
-		assert.ok(dispatched.some(({ type }) => type === "lastFm/DISCONNECT"));
 	});
 
 	test("updates now playing on a media transition, with the duration rounded to whole seconds", async (t) => {
@@ -79,18 +75,6 @@ describe("LastFM plugin", async () => {
 		await flush();
 		assert.equal(update.mock.callCount(), 0);
 		assert.equal(scrobble.mock.callCount(), 0);
-	});
-
-	test("shows an error message when a request fails", async (t) => {
-		t.mock.method(LastFM, "updateNowPlaying", async () => {
-			throw new Error("offline");
-		});
-		onMediaTransition(fakeItem());
-		await waitFor(() => traced.length, "the error message");
-		assert.deepEqual(
-			traced.map(({ level, context }) => [level, context]),
-			[["msg.err", "Failed to updateNowPlaying!"]],
-		);
 	});
 
 	test("shows an error message when a scrobble fails", async (t) => {

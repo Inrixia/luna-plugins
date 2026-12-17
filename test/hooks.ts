@@ -1,5 +1,5 @@
 // Test-only module hooks: import this first, then load the code under test with a dynamic import().
-// They swap the parts of Luna that need a running TIDAL (its modules, Redux store, Electron, the plugin settings UI) for the fakes in ./stubs,
+// They swap the parts of Luna that need a running TIDAL (its modules, Redux store, the plugin settings UI) for the fakes in ./stubs,
 // so the plugins' own logic runs for real under node:test.
 import { registerHooks } from "node:module";
 
@@ -13,7 +13,6 @@ const bySpecifier: Record<string, string> = {
 	"@luna/core": stub("lunaCore.ts"),
 	"@luna/lib": stub("lunaLib.ts"),
 	"@luna/lib.native": stub("lunaLibNative.ts"),
-	electron: stub("electron.ts"),
 };
 /** Files replaced wherever they are imported from, by the end of their resolved url */
 const byFile: Record<string, string> = {

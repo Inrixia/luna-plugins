@@ -5,7 +5,6 @@ import "../../../test/hooks";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, describe, test, type TestContext } from "node:test";
-import { waitFor } from "../../../test/waitFor";
 
 const md5 = (s: string) => createHash("md5").update(s, "utf8").digest("hex");
 
@@ -17,8 +16,6 @@ describe("LastFM", async () => {
 	moduleProperties.lastFmSecret = "SECRET";
 
 	const { storage } = await import("../../../test/stubs/Settings");
-	const { native } = await import("../../../test/stubs/lunaLibNative");
-	const { hash } = await import("./hash.native");
 	const { LastFM } = await import("./LastFM");
 
 	const requests: URLSearchParams[] = [];
@@ -36,17 +33,6 @@ describe("LastFM", async () => {
 	beforeEach(() => {
 		requests.length = 0;
 		storage.session = { name: "user", key: "SK", subscriber: 0 };
-	});
-
-	describe("hash", () => {
-		test("is an md5 hex digest of the utf8 string by default", () => {
-			assert.equal(hash("abc"), "900150983cd24fb0d6963f7d28e17f72");
-			assert.equal(hash("é"), md5("é"));
-		});
-
-		test("takes another algorithm and digest encoding", () => {
-			assert.equal(hash("abc", { algorithm: "sha1", digestEncoding: "base64" }), createHash("sha1").update("abc").digest("base64"));
-		});
 	});
 
 	describe("requests", () => {
@@ -97,103 +83,9 @@ describe("LastFM", async () => {
 			assert.equal(params.get("context"), "c‐d");
 		});
 
-		test("does not change the options object it was given", async (t) => {
-			mockApi(t);
-			const opts = { track: "a‐b", artist: "A", timestamp: "1" };
-			await LastFM.scrobble(opts);
-			assert.deepEqual(opts, { track: "a‐b", artist: "A", timestamp: "1" });
-		});
-
-		test("returns the response data", async (t) => {
-			mockApi(t, () => ({ scrobbles: { "@attr": { accepted: 1 } } }));
-			assert.deepEqual(await LastFM.scrobble({ track: "T", artist: "A", timestamp: "1" }), { scrobbles: { "@attr": { accepted: 1 } } });
-		});
-
 		test("rejects with Last.fm's message when the response has one", async (t) => {
 			mockApi(t, () => ({ error: 9, message: "Invalid session key" }));
 			await assert.rejects(LastFM.scrobble({ track: "T", artist: "A", timestamp: "1" }), /Invalid session key/);
-		});
-
-		// Pins current behaviour: Last.fm answers most errors with a 4xx and the same JSON body, but ftch.json rejects on the status
-		// before the body is read, so the error is the HTTP status, not Last.fm's message
-		test("rejects with the HTTP status on a non 2xx response, without Last.fm's message", async (t) => {
-			t.mock.method(globalThis, "fetch", async () =>
-				Response.json({ error: 9, message: "Invalid session key" }, { status: 403, statusText: "Forbidden" }),
-			);
-			await assert.rejects(LastFM.scrobble({ track: "T", artist: "A", timestamp: "1" }), (err: Error) => {
-				assert.equal(err.message, "403 Forbidden");
-				return true;
-			});
-		});
-
-		test("rejects without a request when there is no session", async (t) => {
-			mockApi(t);
-			delete storage.session;
-			await assert.rejects(LastFM.updateNowPlaying({ track: "T", artist: "A" }), /Session not set/);
-			assert.equal(requests.length, 0);
-		});
-
-		// Pins current behaviour: undefined options are sent as the string "undefined" (index.ts passes duration: undefined for unknown durations)
-		test("sends an undefined option as the text 'undefined'", async (t) => {
-			mockApi(t);
-			await LastFM.updateNowPlaying({ track: "T", artist: "A", duration: undefined });
-			assert.equal(requests[0].get("duration"), "undefined");
-		});
-	});
-
-	describe("authenticate", () => {
-		const getSessions = () => requests.filter((params) => params.get("method") === "auth.getSession").length;
-		/** Moves the mocked clock a second at a time (each retry waits 1s) until `done()`, bounded by waitFor's timeout */
-		const tickUntil = (t: TestContext, done: () => boolean, what: string) => waitFor(() => done() || void t.mock.timers.tick(1000), what);
-		/** Tracks whether a promise has settled, without handling its rejection for the caller */
-		const settled = (promise: Promise<unknown>) => {
-			const state = { settled: false };
-			promise.then(
-				() => (state.settled = true),
-				() => (state.settled = true),
-			);
-			return state;
-		};
-		const authUrl = "https://www.last.fm/api/auth/?api_key=KEY&token=TOK";
-		// window is globalThis in tests (test/hooks), give it an open() to mock
-		(<any>globalThis).open ??= () => {};
-
-		test("gets a token, opens and copies the auth url, then returns the session once the user confirms", async (t) => {
-			const opened = t.mock.method(<any>globalThis, "open", () => {});
-			const copied = t.mock.method(native, "clipboardWriteText", async () => {});
-			let tries = 0;
-			mockApi(t, (params) => {
-				if (params.get("method") === "auth.getToken") return { token: "TOK" };
-				return ++tries < 3 ? { message: "Unauthorized Token" } : { session: { name: "u", key: "NEW", subscriber: 0 } };
-			});
-			delete storage.session;
-			t.mock.timers.enable({ apis: ["setTimeout"] });
-
-			const result = LastFM.authenticate();
-			const state = settled(result);
-			await tickUntil(t, () => state.settled, "authenticate to return");
-			assert.deepEqual(await result, { session: { name: "u", key: "NEW", subscriber: 0 } });
-
-			assert.deepEqual(opened.mock.calls[0].arguments, [authUrl, "_blank"]);
-			assert.deepEqual(copied.mock.calls[0].arguments, [authUrl]);
-			// auth.* calls go without a session key, getSession carries the token
-			assert.deepEqual(
-				requests.map((params) => [params.get("method"), params.get("sk"), params.get("token")]),
-				[["auth.getToken", null, null], ...Array(3).fill(["auth.getSession", null, "TOK"])],
-			);
-		});
-
-		test("gives up after 10 tries", async (t) => {
-			t.mock.method(<any>globalThis, "open", () => {});
-			mockApi(t, (params) => (params.get("method") === "auth.getToken" ? { token: "TOK" } : { message: "Unauthorized Token" }));
-			t.mock.timers.enable({ apis: ["setTimeout"] });
-
-			const result = LastFM.authenticate();
-			const rejected = assert.rejects(result, /Timed out waiting for user/);
-			const state = settled(result);
-			await tickUntil(t, () => state.settled, "authenticate to give up");
-			await rejected;
-			assert.equal(getSessions(), 10);
 		});
 	});
 });

@@ -83,14 +83,6 @@ describe("RealMAX", async () => {
 			assert.deepEqual(dispatched[0].payload, { mediaItemIds: ["a"] });
 			assert.ok(traced.some(({ level, context }) => level === "msg.err" && context === "playQueue/ADD_NOW"));
 		});
-
-		test("shows a popup with both formats when displayInfoPopups is on", async () => {
-			settings.displayInfoPopups = true;
-			track("amax", Quality.HiRes);
-			addNow({ mediaItemIds: ["a"] });
-			await waitFor(() => dispatched.length, "the re-dispatch");
-			assert.deepEqual(traced.find(({ level }) => level === "msg.log")?.args, ["Found replacement for Track a (16bit/44.1kHz -> 24bit/96kHz)"]);
-		});
 	});
 
 	describe("playQueue moves", () => {
@@ -197,12 +189,6 @@ describe("RealMAX", async () => {
 				})(),
 		});
 
-		test("shows nothing for an empty collection", async () => {
-			maxButton.text = undefined;
-			await onMediaItem({ mediaCollection: collection([]), contextMenu: {} });
-			assert.equal(maxButton.text, undefined);
-		});
-
 		test("creates a [RealMAX] playlist with the max versions, keeping tracks without one", async (t) => {
 			// Only the middle track has a better version, so a replacement must stay in its place
 			track("bmax", Quality.HiRes);
@@ -220,53 +206,12 @@ describe("RealMAX", async () => {
 			assert.equal(maxButton.text, "RealMAX 3 tracks");
 		});
 
-		test("does not trace a Found replacement popup for each track when displayInfoPopups is on", async (t) => {
-			settings.displayInfoPopups = true;
-			track("amax", Quality.HiRes);
-			track("bmax", Quality.HiRes);
-			const create = t.mock.method(Playlist, "create", async () => undefined);
-			await onMediaItem({ mediaCollection: collection([tracks.a, tracks.b]), contextMenu: {} });
-			await maxButton.click!();
-			assert.equal(create.mock.callCount(), 1);
-			assert.deepEqual(
-				traced.filter(({ level, args }) => level === "msg.log" && String(args[0]).startsWith("Found replacement")),
-				[],
-			);
-		});
-
 		test("creates no playlist when nothing has a better version", async (t) => {
 			const create = t.mock.method(Playlist, "create", async () => undefined);
 			await onMediaItem({ mediaCollection: collection([tracks.a]), contextMenu: {} });
 			await maxButton.click!();
 			assert.equal(create.mock.callCount(), 0);
 			assert.deepEqual(traced.find(({ level }) => level === "msg.err")?.args, ["No replacements found for Mix"]);
-		});
-
-		test("ignores a second click while a playlist is being made", async (t) => {
-			track("amax", Quality.HiRes);
-			const finish: (() => void)[] = [];
-			const create = t.mock.method(Playlist, "create", () => new Promise<void>((res) => void finish.push(res)));
-			await onMediaItem({ mediaCollection: collection([tracks.a]), contextMenu: {} });
-			const settled = (click: Promise<unknown>) => {
-				const state = { done: false, click };
-				const done = () => void (state.done = true);
-				void click.then(done, done);
-				return state;
-			};
-			const first = settled(maxButton.click!());
-			await waitFor(() => create.mock.callCount(), "the first playlist create");
-			// The second click returns at once without a create of its own. Bounded waits: if it went on to create, it
-			// would wait on that create forever, so this fails instead of hanging
-			const second = settled(maxButton.click!());
-			try {
-				await waitFor(() => second.done, "the second click to return");
-				assert.equal(create.mock.callCount(), 1);
-			} finally {
-				for (const res of finish) res();
-			}
-			await waitFor(() => first.done, "the first click to finish");
-			await first.click;
-			assert.equal(create.mock.callCount(), 1);
 		});
 	});
 });

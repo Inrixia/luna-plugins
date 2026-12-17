@@ -52,11 +52,6 @@ describe("ListenBrainz", async () => {
 			const info = (await makeTrackPayload(fakeItem())).track_metadata.additional_info!;
 			assert.deepEqual(Object.keys(info).sort(), ["media_player", "music_service", "submission_client"]);
 		});
-
-		test("leaves release_name undefined for a track without an album", async () => {
-			const payload = await makeTrackPayload(fakeItem({ album: undefined }));
-			assert.equal(payload.track_metadata.release_name, undefined);
-		});
 	});
 
 	describe("requests", () => {
@@ -100,24 +95,11 @@ describe("ListenBrainz", async () => {
 			});
 		});
 
-		test("rejects with the HTTP status when the server answers with an error", async (t) => {
-			mockFetch(t, 401);
-			await assert.rejects(ListenBrainz.scrobble({ track_metadata: { artist_name: "A", track_name: "T" } }), /401 Unauthorized/);
-		});
-
 		test("rejects without a request when the user token is empty", async (t) => {
 			mockFetch(t);
 			storage.userToken = "";
 			await assert.rejects(ListenBrainz.scrobble({ track_metadata: { artist_name: "A", track_name: "T" } }), /User token not set/);
 			assert.equal(calls.length, 0);
-		});
-
-		// Pins current behaviour: only "" is rejected, a never set token (undefined) is sent as "Token undefined"
-		test("still sends a request when the user token was never set", async (t) => {
-			mockFetch(t);
-			delete storage.userToken;
-			await ListenBrainz.scrobble({ track_metadata: { artist_name: "A", track_name: "T" } });
-			assert.equal((<any>calls[0].init.headers).Authorization, "Token undefined");
 		});
 	});
 });

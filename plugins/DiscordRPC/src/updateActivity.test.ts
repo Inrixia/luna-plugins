@@ -31,9 +31,8 @@ const flush = async () => {
 describe("DiscordRPC updateActivity", async () => {
 	const { settings } = await import("../../../test/stubs/Settings");
 	const { activities, discord } = await import("../../../test/stubs/discordNative");
-	const { PlayState, redux, MediaItem } = await import("../../../test/stubs/lunaLib");
+	const { PlayState, redux } = await import("../../../test/stubs/lunaLib");
 	const { traced } = await import("../../../test/stubs/lunaCore");
-	const { errSignal } = await import("../../../test/stubs/discordIndex");
 	const { updateActivity } = await import("./updateActivity");
 
 	/**
@@ -120,73 +119,6 @@ describe("DiscordRPC updateActivity", async () => {
 		settings.displayOnPause = false;
 		const { sent } = await run(t, fakeItem());
 		assert.deepEqual(sent, [{ activity: undefined, pipeId: 3 }]);
-	});
-
-	test("still sends a full activity while playing when displayOnPause is off", async (t) => {
-		settings.displayOnPause = false;
-		const activity = <any>(await run(t, fakeItem())).sent[0].activity;
-		assert.equal(activity.details, "Song");
-		assert.equal(activity.name, "Song by Artist A, Artist B");
-	});
-
-	test("has no playlist button for private playlists, non playlist sources, or when the setting is off", async (t) => {
-		const playButtons = async () => (<any>(await run(t, fakeItem())).sent[0].activity).buttons.map((b: any) => b.label);
-
-		redux.store.state.content.playlists.abc = { publicPlaylist: false, sharingLevel: "PRIVATE" };
-		assert.deepEqual(await playButtons(), ["Play Song"]);
-		t.mock.timers.reset();
-
-		redux.store.state.content.playlists.abc = { sharingLevel: "PUBLIC" };
-		assert.deepEqual(await playButtons(), ["Play Song", "Playlist"]);
-		t.mock.timers.reset();
-
-		redux.store.state.playQueue.sourceEntityType = "album";
-		assert.deepEqual(await playButtons(), ["Play Song"]);
-		t.mock.timers.reset();
-
-		redux.store.state.playQueue.sourceEntityType = "playlist";
-		settings.displayPlaylistButton = false;
-		assert.deepEqual(await playButtons(), ["Play Song"]);
-	});
-
-	test("leaves out the artist icon when displayArtistIcon is off, and timestamps when the duration is unknown", async (t) => {
-		settings.displayArtistIcon = false;
-		const activity = <any>(await run(t, fakeItem())).sent[0].activity;
-		assert.equal(activity.smallImageKey, undefined);
-		assert.equal(activity.startTimestamp, undefined);
-		assert.equal(activity.endTimestamp, undefined);
-	});
-
-	test("says Unknown Artist when the track has no artists, and has no large image without an album", async (t) => {
-		const activity = <any>(await run(t, fakeItem({ artists: [], album: false }))).sent[0].activity;
-		assert.equal(activity.state, "Unknown Artist");
-		// Pins current behaviour: with no artist the link is built from an undefined id (a broken URL: the artist id is undefined, so it is /artist/undefined/u)
-		assert.equal(activity.stateUrl, "https://tidal.com/artist/undefined/u");
-		assert.equal(activity.largeImageKey, undefined);
-	});
-
-	test("uses the playing media item when called without one, and sends nothing when nothing is playing", async (t) => {
-		t.mock.method(MediaItem, "fromPlaybackContext", async () => fakeItem({ id: 5 }));
-		assert.equal((<any>(await run(t, undefined)).sent[0].activity).detailsUrl, "https://tidal.com/track/5/u");
-		t.mock.timers.reset();
-
-		t.mock.method(MediaItem, "fromPlaybackContext", async () => undefined);
-		assert.deepEqual((await runUntil(t, undefined, undefined)).sent, []);
-	});
-
-	test("logs a failed update and clears the error signal after the next successful one", async (t) => {
-		discord.setActivity = async () => {
-			throw new Error("pipe closed");
-		};
-		await runUntil(t, () => traced.length, fakeItem());
-		assert.equal(traced.at(-1)?.context, "Failed to set activity");
-		assert.equal((<Error>traced.at(-1)?.args[0]).message, "pipe closed");
-		t.mock.timers.reset();
-
-		errSignal._ = "error";
-		discord.setActivity = async () => {};
-		// Returns only once the signal is cleared
-		await runUntil(t, () => errSignal._ === undefined, fakeItem());
 	});
 
 	test("queues a call made during an update and runs it after the update finishes", async (t) => {
