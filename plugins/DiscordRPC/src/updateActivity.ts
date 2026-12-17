@@ -91,7 +91,7 @@ const _updateActivity = async (mediaItem?: MediaItem) => {
 	}
 
 	const artist = await mediaItem.artist();
-	const artistUrl = `https://tidal.com/artist/${artist?.id}/u`;
+	const artistUrl = artist ? `https://tidal.com/artist/${artist.id}/u` : undefined;
 
 	// Status text
 	const statusText = fmtStr(await getStatusText(mediaItem));

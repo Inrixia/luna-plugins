@@ -10,8 +10,8 @@ export const fmtStr = (s?: string) => {
 
 /** Returns the status line shown in Discord (Listening to ... etc.) */
 export const getStatusText = async (mediaItem: MediaItem) => {
-	const artistNames = (await MediaItem.artistNames(await mediaItem.artists())) ?? "Unknown Artist";
-	const artist = artistNames.join(", ");
+	const artistNames = await MediaItem.artistNames(await mediaItem.artists());
+	const artist = artistNames.length === 0 ? "Unknown Artist" : artistNames.join(", ");
 	const track = await mediaItem.title();
 	const album = (await (await mediaItem.album())?.title()) ?? "";
 
